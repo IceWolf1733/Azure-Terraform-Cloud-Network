@@ -1,0 +1,8 @@
+# Yerel Terraform eklenti ve durum dosyalari
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+
