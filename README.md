@@ -1,61 +1,68 @@
-# 🏗️ Azure Cloud Network & Isolated Storage (Infrastructure as Code)
+# 🏗️ Enterprise Azure Cloud Network, Security & Container Platform (IaC)
 
-A production-ready **Infrastructure as Code (IaC)** blueprint built with **Terraform** to provision a secure, segmented Virtual Network (VNet) and network-isolated Storage Account in Microsoft Azure (**East Asia / Hong Kong Region**).
+[![Terraform CI Validation](https://github.com)](https://github.com)
 
-## 📐 Cloud Architecture
+A modular, production-grade **Infrastructure as Code (IaC)** blueprint built with **Terraform** to provision a segmented Virtual Network (VNet), Zero-Trust Storage, Azure Key Vault, and an internal Azure Container Apps Environment in Microsoft Azure (**East Asia / Hong Kong Region**).
+
+## 📐 Enterprise Cloud Architecture
 
 ```text
 [Internet / External Traffic]
        │
        ▼ (HTTPS 443 Only - Filtered by NSG)
-┌──────────────────────────────────────────────────────────┐
-│  Azure Virtual Network (10.0.0.0/16) - East Asia         │
-│                                                          │
-│  ┌────────────────────────┐   ┌───────────────────────┐  │
-│  │ Subnet: Web API        │   │ Subnet: Worker        │  │
-│  │ (10.0.1.0/24)          │   │ (10.0.2.0/24)         │  │
-│  │ + Network Security Grp │   │ + Service Endpoint    │  │
-│  └────────────────────────┘   └───────────┬───────────┘  │
-└───────────────────────────────────────────┼──────────────┘
-                                            │ (Private Tunnel)
-                                            ▼
-                              ┌───────────────────────────┐
-                              │ Azure Storage Account     │
-                              │ (Public Access: DENIED)   │
-                              └───────────────────────────┘
-
+┌────────────────────────────────────────────────────────────────────────────┐
+│  Azure Virtual Network (10.0.0.0/16) - East Asia (Hong Kong)               │
+│                                                                            │
+│  ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────┐  │
+│  │ Subnet: Web API      │  │ Subnet: Worker       │  │ Subnet:          │  │
+│  │ (10.0.1.0/24)        │  │ (10.0.2.0/24)        │  │ Container Apps   │  │
+│  │ + NSG Firewall       │  │ + Service Endpoints  │  │ (10.0.4.0/23)    │  │
+│  └──────────────────────┘  └──────────┬───────────┘  └──────────────────┘  │
+└───────────────────────────────────────┼────────────────────────────────────┘
+                                        │ (Private Service Tunnel)
+                        ┌───────────────┴───────────────┐
+                        ▼                               ▼
+          ┌───────────────────────────┐   ┌───────────────────────────┐
+          │ Azure Storage Account     │   │ Azure Key Vault           │
+          │ (Public Access: DENIED)   │   │ (Secrets & Conn Strings)  │
+          └───────────────────────────┘   └───────────────────────────┘
 ```
 
-## 🛡️ Key Infrastructure Components
+## 🧩 Modular Architecture & Components
 
-* **Resource Group (`azurerm_resource_group`):** Logical container managing lifecycle and regional deployment (`East Asia`).
-* **Virtual Network (`azurerm_virtual_network`):** Isolated private network space (`10.0.0.0/16`) divided into functional tiers.
-* **Network Segmentation (`azurerm_subnet`):**
-  * `snet-web-api` (`10.0.1.0/24`): Dedicated subnet for public-facing API microservices.
-  * `snet-worker` (`10.0.2.0/24`): Isolated subnet for background serverless workers with `Microsoft.Storage` Service Endpoints enabled.
-* **Network Security Group (`azurerm_network_security_group`):** Stateful firewall attached to the Web API subnet, strictly allowing inbound encrypted **HTTPS (TCP 443)** traffic.
-* **Zero-Trust Storage (`azurerm_storage_account`):** Standard LRS storage configured with `default_action = "Deny"` network rules, blocking all public internet access and permitting traffic exclusively from `snet-worker`.
+* **`modules/networking`:**
+  * **Virtual Network (`10.0.0.0/16`):** Three-tier network isolation separating API ingress (`10.0.1.0/24`), background serverless workers (`10.0.2.0/24`), and containerized workloads (`10.0.4.0/23`).
+  * **Network Security Group (NSG):** Stateful firewall enforcing strict inbound HTTPS (`TCP 443`) access.
+  * **Azure Container Apps Environment:** VNet-integrated internal compute environment designed to host microservices (such as the [Azure Serverless Media Pipeline](https://github.com)).
+* **`modules/security`:**
+  * **Azure Key Vault:** Hardware-backed secret management with purge protection enabled and public network access denied (`default_action = "Deny"`).
+  * **Automated Secret Injection:** Securely stores the Storage Account connection string directly into Key Vault without exposing credentials in code or logs.
+* **Zero-Trust Storage (`azurerm_storage_account`):** Standard LRS storage restricted exclusively to `snet-worker` via Virtual Network Service Endpoints.
+* **Automated CI/CD Pipeline:** GitHub Actions workflow automatically running `terraform fmt -check -recursive` and `terraform validate` on every commit.
 
-## 📂 Project Structure
+## 📂 Repository Structure
 
-* `providers.tf` — Terraform version constraints and `azurerm` provider configuration.
-* `variables.tf` — Parameterized inputs for environment, project naming, and Azure region.
-* `main.tf` — Core networking, firewall rules, and storage resource definitions.
-* `outputs.tf` — Exported resource IDs and primary blob endpoints.
+```text
+├── .github/workflows/
+│   └── terraform-ci.yml      # Automated CI validation pipeline
+├── modules/
+│   ├── networking/           # VNet, 3 Subnets, NSG, Container Apps Env
+│   └── security/             # Azure Key Vault & Secret Management
+├── main.tf                   # Root module orchestration
+├── variables.tf              # Parameterized environment & region inputs
+├── outputs.tf                # Exported VNet, Key Vault & Container Env IDs
+└── providers.tf              # AzureRM provider & version constraints
+```
 
 ## 🚀 Usage & Validation
 
 ```bash
-# 1. Initialize Terraform working directory and download AzureRM provider
+# 1. Initialize root and child modules
 terraform init
 
-# 2. Format HCL code to canonical standards
-terraform fmt
+# 2. Recursively format all HCL files
+terraform fmt -recursive
 
-# 3. Validate syntax and resource dependency graph
+# 3. Validate syntax and cross-module dependencies
 terraform validate
-
-# 4. Generate dependency graph
-terraform graph
-
 ```
